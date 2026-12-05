@@ -1,0 +1,15 @@
+# Datos pesados: se suben a mano al volumen de Databricks
+*.xlsx
+*.xls
+*.zip
+*.parquet
+
+# Credenciales y tokens: nunca al repositorio
+.env
+*.env
+*token*
+
+# Ficheros del sistema y de Python
+.DS_Store
+__pycache__/
+.ipynb_checkpoints/

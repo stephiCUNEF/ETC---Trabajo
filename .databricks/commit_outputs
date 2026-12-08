@@ -15,3 +15,7 @@
 # **
  
 notebooks/01_extraccion_bronze.ipynb
+notebooks/03_transformacion_silver.ipynb
+notebooks/04_metricas_calidad.ipynb
+notebooks/02_perfilado.ipynb
+notebooks/00_config.ipynb

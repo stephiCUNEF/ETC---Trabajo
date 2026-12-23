@@ -1,18 +1,19 @@
 # Trabajos 1 y 2 - Extracción, Transformación y Carga
 Grupo: María del Carmen Muñoz Cabrera y Stephanie Castroni Lorenzo
+Etiquetas de entrega: entrega-t1 (Trabajo 1) y entrega-t2 (Trabajo 2).
 
-Pipeline en Databricks que lleva las ventas de una tienda online del Reino Unido, el clima diario de Londres y los festivos del Reino Unido desde sus fuentes hasta tablas bronze y silver, con cuarentena y métricas de calidad antes y después de limpiar (Parte 1 del trabajo). Sobre silver construimos la capa gold, un modelo dimensional con el que respondemos a las preguntas de negocio (Parte 2 del trabajo ).
+Pipeline en Databricks que lleva las ventas de una tienda online del Reino Unido, el clima diario de Londres y los festivos del Reino Unido desde sus fuentes hasta tablas bronze y silver, con cuarentena y métricas de calidad antes y después de limpiar (Parte 1 del trabajo). Sobre silver construimos la capa gold, un modelo dimensional con el que respondemos a las preguntas de negocio y un Job de Databricks ejecuta todo el proceso en orden (Parte 2 del trabajo).
 
 
 ## Dominio y preguntas
 
-Ventas de Online Retail (UCI): 541.909 líneas de factura del 1 de diciembre de 2010 al 9 de diciembre de 2011. Las preguntas se responden con SQL en el Trabajo 2:
+Ventas de Online Retail (UCI): 541.909 líneas de factura del 1 de diciembre de 2010 al 9 de diciembre de 2011. Las preguntas se responden con SQL sobre la capa gold en el notebook 08:
 
-1. ¿Cuál es el ingreso neto mensual y cuánto difiere del ingreso bruto sin limpiar?
-2. ¿Qué 10 productos generan más ingreso en cada trimestre?
-3. ¿Qué parte del ingreso viene de clientes identificados y cuál de compras sin cliente, por país?
-4. ¿Se venden más o menos unidades los días festivos o con lluvia?
-5. ¿Cuánto ingreso corresponde a cada versión de la descripción de un producto?
+1. ¿Cuál es el ingreso neto mensual, cuánto difiere del ingreso de ventas sin descontar cancelaciones y cómo varía respecto al mes anterior?
+2. ¿Cuáles son los 10 productos con más ingreso neto en cada trimestre?
+3. ¿Qué porcentaje del ingreso neto de cada país viene de clientes identificados y cuál de compras sin cliente?
+4. ¿Se venden más o menos unidades al día en los días festivos y en los días con lluvia que en el resto?
+5. ¿Cuánto ingreso corresponde a cada versión de la descripción de un producto y qué cambiaría si usáramos solo la descripción actual?
 
 
 Hemos usado tres fuentes de datos:
@@ -38,11 +39,11 @@ Hace falta una cuenta de Databricks Free Edition. Nosotras usamos el cómputo Se
    - En la carpeta open_meteo va el fichero fallback_meteo_londres.json, que está en muestras.
    - Hay que crear una carpeta nager_fallback y meter en ella los dos JSON de festivos de muestras (el de 2010 y el de 2011).
    - La carpeta nager se deja vacía. La rellena el notebook 01 con lo que devuelve la API.
-4. Ejecutar en orden los notebooks 01 a 06 cada uno con Run all.
+4. Ejecutar en orden los notebooks 01 a 08, cada uno con Run all, o lanzarlos todos de una vez con el Job.
 
 El notebook 01 instala openpyxl, que es lo que necesita pandas para poder leer el Excel.
 
-Ejecutar un notebook dos veces no duplica filas, porque todas las tablas se escriben con overwrite. La única excepción es calidad_metricas, que usa append a propósito para ir guardando las métricas de cada ejecución con su fecha.
+Ejecutar un notebook dos veces no duplica filas. Casi todas las tablas se escriben con overwrite, también calidad_metricas. dim_producto y fact_ventas cargan el último mes con MERGE, y si se repite la carga, la segunda vez no insertan ni cambian nada.
 
 
 
@@ -50,13 +51,17 @@ Ejecutar un notebook dos veces no duplica filas, porque todas las tablas se escr
 
 No hay que cambiar nada para ejecutarlo. Los parámetros están al principio de cada notebook:
 
-- El catálogo es workspace y el esquema etl_t1 en todos los notebooks. En los notebooks 05 y 06 se pueden cambiar desde los parámetros del notebook (catalog y schema).
-- El notebook 06 tiene también el parámetro fecha_proceso (2011-12-31). Indica qué mes se carga como cambios nuevos en dim_producto; los meses anteriores van en la carga inicial.
+- El catálogo es workspace y el esquema etl_t1. Todos los notebooks los tienen como parámetros (catalog y schema), así que se pueden cambiar sin tocar el código.
+- Los notebooks 06 y 07 tiene también el parámetro fecha_proceso (2011-12-31). Indica qué mes entra como lote nuevo con MERGE en dim_producto y en fact_ventas (los meses anteriores van en la carga inicial).
 - La ruta del volumen es /Volumes/workspace/etl_t1/raw (notebooks 00 y 01).
 - Para el clima pedimos los días del 1 de diciembre de 2010 al 9 de diciembre de 2011 (F_INI y F_FIN), que es el mismo periodo que las ventas. Usamos las coordenadas de Londres (51,5074 y -0,1278) y la zona horaria Europe/London. Está en el notebook 01.
 - Para los festivos pedimos los años 2010 y 2011 del Reino Unido (ANIOS y PAIS = GB), también en el notebook 01.
 
-  
+
+## Job
+
+
+
 
 ## Estructura del repositorio
 

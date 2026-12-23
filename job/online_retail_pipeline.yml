@@ -1,0 +1,62 @@
+resources:
+  jobs:
+    online_retail_pipeline:
+      name: online_retail_pipeline
+      tasks:
+        - task_key: config
+          notebook_task:
+            notebook_path: /Workspace/Users/stephanie.castroni@cunef.edu/ETC---Trabajo/notebooks/00_config
+            source: WORKSPACE
+        - task_key: bronze
+          depends_on:
+            - task_key: config
+          notebook_task:
+            notebook_path: /Workspace/Users/stephanie.castroni@cunef.edu/ETC---Trabajo/notebooks/01_extraccion_bronze
+            source: WORKSPACE
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          notebook_task:
+            notebook_path: /Workspace/Users/stephanie.castroni@cunef.edu/ETC---Trabajo/notebooks/03_transformacion_silver
+            source: WORKSPACE
+        - task_key: calidad
+          depends_on:
+            - task_key: silver
+          notebook_task:
+            notebook_path: /Workspace/Users/stephanie.castroni@cunef.edu/ETC---Trabajo/notebooks/04_metricas_calidad
+            source: WORKSPACE
+        - task_key: dim_fecha
+          depends_on:
+            - task_key: calidad
+          notebook_task:
+            notebook_path: /Workspace/Users/stephanie.castroni@cunef.edu/ETC---Trabajo/notebooks/05_gold_dim_fecha
+            source: WORKSPACE
+        - task_key: dimensiones
+          depends_on:
+            - task_key: dim_fecha
+          notebook_task:
+            notebook_path: /Workspace/Users/stephanie.castroni@cunef.edu/ETC---Trabajo/notebooks/06_gold_dimensiones
+            source: WORKSPACE
+        - task_key: fact_ventas
+          depends_on:
+            - task_key: dimensiones
+          notebook_task:
+            notebook_path: /Workspace/Users/stephanie.castroni@cunef.edu/ETC---Trabajo/notebooks/07_gold_fact_ventas
+            source: WORKSPACE
+        - task_key: preguntas
+          depends_on:
+            - task_key: fact_ventas
+          notebook_task:
+            notebook_path: /Workspace/Users/stephanie.castroni@cunef.edu/ETC---Trabajo/notebooks/08_preguntas_negocio
+            source: WORKSPACE
+      queue:
+        enabled: true
+      parameters:
+        - name: catalog
+          default: workspace
+        - name: schema
+          default: etl_t1
+        - name: fecha_proceso
+          default: 2011-12-31
+      performance_target: PERFORMANCE_OPTIMIZED
+      parent_path: /Workspace/Users/stephanie.castroni@cunef.edu

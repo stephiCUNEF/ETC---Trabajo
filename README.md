@@ -18,7 +18,7 @@ Ventas de Online Retail (UCI): 541.909 líneas de factura del 1 de diciembre de 
 
 Hemos usado tres fuentes de datos:
 
-**1. Online Retail (UCI Machine Learning Repository).** Es el dataset principal. Se trata de un Excel con todas las ventas de una tienda online de Reino Unido entre diciembre de 2010 y diciembre de 2011. Tiene licencia CC BY 4.0, así que se puede usar siempre que se cite al autor: Chen, D. (2015). Online Retail. UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33
+**1. Online Retail (UCI Machine Learning Repository).** Es el dataset principal. Se trata de un Excel con todas las ventas de una tienda online de Reino Unido entre diciembre de 2010 y diciembre de 2011. Tiene licencia CC BY 4.0, así que se puede usar siempre que se cite al autor y se indique si se ha modificado. Nosotras lo hemos transformado: las tablas silver y gold son datos derivados del original. Cita: Chen, D. (2015). Online Retail. UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33
 
 **2. Open-Meteo.** De aquí sacamos el tiempo que hizo en Londres cada día del periodo (temperatura media y lluvia). Los datos se piden a su API y llegan en formato JSON. Tienen licencia CC BY 4.0 y la API es gratuita si no se usa con fines comerciales. Como piden, lo citamos así: Weather data by Open-Meteo.com (https://open-meteo.com/).
 
@@ -37,7 +37,7 @@ Hace falta una cuenta de Databricks Free Edition. Nosotras usamos el cómputo Se
 3. Subir los ficheros al volumen:
    - En la carpeta online_retail va el Excel de la UCI. Hay que renombrarlo a online_retail.xlsx, porque en el zip viene como "Online Retail.xlsx".
    - En la carpeta open_meteo va el fichero fallback_meteo_londres.json, que está en muestras.
-   - Hay que crear una carpeta nager_fallback y meter en ella los dos JSON de festivos de muestras (el de 2010 y el de 2011).
+   - Los dos JSON de festivos de muestras (el de 2010 y el de 2011) van en la carpeta nager_fallback, que crea el notebook 01 (también se puede crear a mano). Solo se usan si la API de festivos no responde.
    - La carpeta nager se deja vacía. La rellena el notebook 01 con lo que devuelve la API.
 4. Ejecutar en orden los notebooks 01 a 08, cada uno con Run all, o lanzarlos todos de una vez con el Job.
 
@@ -60,7 +60,19 @@ No hay que cambiar nada para ejecutarlo. Los parámetros están al principio de 
 
 ## Job
 
+El Job online_retail_pipeline ejecuta todo el proceso en Databricks con cómputo serverless. Tiene 8 tareas en fila y cada una empieza cuando la anterior termina bien:
 
+config (00) → bronze (01) → silver (03) → calidad (04) → dim_fecha (05) → dimensiones (06) → fact_ventas (07) → preguntas (08)
+
+Una ejecución completa tarda unos 6 minutos.
+
+- El Job tiene tres parámetros: catalog, schema y fecha_proceso. Cada notebook los recibe con el mismo nombre que ya tienen sus parámetros, así que no hay que cambiar nada en el código. Los notebooks que no tienen fecha_proceso (todos menos el 06 y el 07) no lo usan.
+- Hemos puesto la tarea de calidad antes de gold a propósito: si alguna comprobación falla, el Job se para y gold no se llega a cargar.
+- El 02 (perfilado) no lo hemos metido en el Job, porque solo sirve para revisar los datos y no crea ninguna tabla.
+- Solo puede haber una ejecución a la vez (Max concurrent runs = 1). Así nunca hay dos MERGE escribiendo en la misma tabla al mismo tiempo.
+- La definición del Job está en job/online_retail_pipeline.yml. Es el YAML tal como lo exporta Databricks: las rutas de los notebooks son las de la workspace donde creamos el Job, así que, si se recrea, hay que cambiarlas por las de la workspace de quien lo ejecute.
+
+Las capturas del grafo y de una ejecución correcta están en docs, y los notebooks con sus salidas de esa ejecución en docs/salidas. Los números de cada MERGE (25.192 filas insertadas en la versión 11 y 0 en la versión 12) salen de la columna operationMetrics del DESCRIBE HISTORY. Se ven en idempotencia_recuentos.png y en la tabla completa de docs/salidas/07_gold_fact_ventas.html.
 
 
 ## Estructura del repositorio
@@ -77,7 +89,10 @@ No hay que cambiar nada para ejecutarlo. Los parámetros están al principio de 
   - 04_metricas_calidad: compara la calidad de los datos antes y después de limpiarlos.
   - 05_gold_dim_fecha: crea dim_fecha, el calendario de todos los días del periodo con sus festivos y su clima.
   - 06_gold_dimensiones: crea dim_pais, dim_producto y dim_cliente. dim_producto guarda el histórico de las descripciones de cada producto.
-
+  - 07_gold_fact_ventas: crea fact_ventas (una fila por línea de factura), carga el último mes con MERGE, comprueba que repetir la carga no cambia nada y crea el agregado gold_ventas_mensuales.
+  - 08_preguntas_negocio: las consultas SQL de las 5 preguntas de negocio, cada una con su interpretación.
+- job: la definición del Job exportada de Databricks (online_retail_pipeline.yml).
+- docs: el diagrama de arquitectura (arquitectura.png), las capturas del Job y del DESCRIBE HISTORY, y en docs/salidas los notebooks con sus salidas en HTML. Para verlos hay que descargarlos y abrirlos en el navegador.
 
 
 ## Tablas que se crean
@@ -87,9 +102,9 @@ Al terminar quedan estas tablas en workspace.etl_t1:
 - Bronze: bronze_ventas, bronze_meteo y bronze_festivos.
 - Silver: silver_ventas, silver_ventas_cuarentena, silver_meteo y silver_festivos.
 - calidad_metricas, con 9 métricas de calidad. Se sustituye cada vez que se ejecuta el notebook 04.
-- Gold: dim_fecha (396 días, del 1 de diciembre de 2010 al 31 de diciembre de 2011), dim_pais, dim_producto y dim_cliente.
+- Gold: dim_fecha (396 días, del 1 de diciembre de 2010 al 31 de diciembre de 2011), dim_pais, dim_producto, dim_cliente, fact_ventas (533.625 filas, una por línea de factura) y gold_ventas_mensuales (13 meses).
 
-Las cuentas de ventas cuadran. De las 541.909 filas de bronze, quitamos 5.268 que estaban duplicadas, mandamos 3.016 a cuarentena y las 533.625 que quedan están en silver.
+Las cuentas de ventas cuadran. De las 541.909 filas de bronze, quitamos 5.268 que estaban duplicadas, mandamos 3.016 a cuarentena y las 533.625 que quedan están en silver. En gold también cuadran: fact_ventas tiene las mismas filas, unidades e importe que silver_ventas (533.625 filas, 5.293.067 unidades y 9.731.036 £).
 
 silver_ventas está particionada por mes (13 particiones)
 
@@ -108,12 +123,16 @@ RESUMIDAMENTE: el 24,96 % de las filas de origen tenía algún problema y en sil
 - De los 26 festivos solo usamos los 16 que son de todo el Reino Unido o de Inglaterra.
 - dim_producto guarda el histórico de las descripciones de cada producto (SCD tipo 2), porque es lo que cambia con el tiempo. dim_cliente no guarda histórico (SCD tipo 1).
 - En dim_pais, dim_producto y dim_cliente, la fila con clave -1 recoge lo que no se conoce (en dim_cliente, las compras sin cliente).
-
+- dim_fecha no tiene fila -1, porque todas las ventas tienen fecha. Como en el laboratorio de clase, es la única dimensión con una clave con significado (la fecha en formato yyyyMMdd).
+- La clave de cada línea de factura es id_linea, que es la posición de la línea en el Excel de origen (_fila_origen). Es única y no cambia mientras el Excel no cambie de orden.
+- En fact_ventas solo guardamos medidas que se pueden sumar: cantidad e importe. El precio unitario no lo guardamos, porque sumar precios no significa nada, así que el precio medio se calcula en la consulta como la suma del importe entre la suma de la cantidad. El precio de cada línea sigue en silver_ventas.
+- Para buscar la versión del producto que estaba vigente el día de la venta usamos fecha >= valido_desde y fecha < valido_hasta, en vez de BETWEEN. Una versión acaba el mismo día que empieza la siguiente, así que con BETWEEN una venta de ese día encontraría las dos versiones y se contaría dos veces.
+- En la pregunta 4 contamos un día como día con lluvia si la precipitación es mayor que 0 mm. Para comparar los festivos no contamos los sábados (no hay ventas) ni los días posteriores al 9 de diciembre de 2011, que es el último día con datos. Para la lluvia solo contamos los días con ventas y con dato de clima.
 
 
 ## Uso de IA
 
-Hemos usado Claude (de Anthropic) como apoyo durante todo el trabajo: nos propuso código a partir de los laboratorios de clase, nos explicó los pasos de Databricks y GitHub y nos ayudó a encontrar errores En la memoria explicamos con más detalle qué nos propuso y qué revisamos y cambiamos nosotras.
+Hemos usado Claude (de Anthropic) como apoyo durante todo el trabajo: nos propuso código a partir de los laboratorios de clase, nos explicó los pasos de Databricks y GitHub y nos ayudó a encontrar errores y las licencias de las fuentes. En la memoria (apartado 13) explicamos con más detalle qué nos propuso y qué revisamos y cambiamos nosotras.
 
 
 
